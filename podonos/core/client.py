@@ -67,6 +67,7 @@ class Client:
         upload_timeout=Rules.make_type_rule((tuple, list)),
         resume_upload=Rules.bool_not_none,
         upload_state_path=Rules.str_not_none_or_none,
+        use_split_screen=Rules.bool_not_none,
     )
     def create_evaluator(
         self,
@@ -90,6 +91,7 @@ class Client:
         # Appended last on purpose: inserting a parameter mid-signature silently
         # rebinds every positional argument after it.
         start_timeout: float = EvalConfigDefault.START_TIMEOUT,
+        use_split_screen: bool = EvalConfigDefault.USE_SPLIT_SCREEN,
     ) -> Evaluator:
         """Creates a new evaluator with a unique evaluation session ID.
         For the language code, see https://www.podonos.com/docs/reference#param-lan
@@ -120,12 +122,18 @@ class Client:
             start_timeout: Seconds close() waits when auto_start is True. Must be positive.
                         Default: 1800. This limits when the SDK stops issuing new requests;
                         a request already in flight may finish somewhat after it.
+            use_split_screen: Show one question per screen for each audio. Evaluators answer each
+                        question on its own screen and listen to the audio again each time. Every
+                        screen counts as a query in the price. RANKING and RANKING_REF cannot use
+                        this option. Default: False
 
         Returns:
             Evaluator instance.
 
         Raises:
             ValueError: if this function is called before calling init().
+            HTTPError: when the backend refuses to create the evaluation, for example
+                        use_split_screen=True with RANKING or RANKING_REF. Nothing is uploaded.
             HTTPError: from close(), when auto_start is True and the backend refuses the start.
             TimeoutError: from close(), when auto_start is True and start_timeout elapses.
                         This is the builtin, so `except HTTPError` will not catch it.
@@ -158,6 +166,7 @@ class Client:
             resume_upload=resume_upload,
             upload_state_path=upload_state_path,
             start_timeout=start_timeout,
+            use_split_screen=use_split_screen,
         )
 
     @validate_args(
@@ -368,6 +377,7 @@ class Client:
         upload_timeout=Rules.make_type_rule((tuple, list)),
         resume_upload=Rules.bool_not_none,
         upload_state_path=Rules.str_not_none_or_none,
+        use_split_screen=Rules.bool_not_none,
     )
     def create_evaluator_from_template_json(
         self,
@@ -389,6 +399,7 @@ class Client:
         resume_upload: bool = EvalConfigDefault.RESUME_UPLOAD,
         upload_state_path: Optional[str] = EvalConfigDefault.UPLOAD_STATE_PATH,
         start_timeout: float = EvalConfigDefault.START_TIMEOUT,
+        use_split_screen: bool = EvalConfigDefault.USE_SPLIT_SCREEN,
     ) -> Evaluator:
         """Creates a new evaluator using a template JSON.
 
@@ -417,6 +428,10 @@ class Client:
             start_timeout: Seconds close() waits when auto_start is True. Must be positive.
                         Default: 1800. This limits when the SDK stops issuing new requests;
                         a request already in flight may finish somewhat after it.
+            use_split_screen: Show one question per screen for each audio. Evaluators answer each
+                        question on its own screen and listen to the audio again each time. Every
+                        screen counts as a query in the price. CustomType.RANKING and
+                        CustomType.RANKING_REF cannot use this option. Default: False
 
         Returns:
             Evaluator instance.
@@ -425,6 +440,8 @@ class Client:
             ValueError: If neither json nor json_file is provided, or if both are provided
             ValueError: If custom_type is not a valid CustomType value
             ValueError: If the JSON is invalid or contains incompatible question types
+            HTTPError: when the backend refuses to create the evaluation, for example
+                        use_split_screen=True with CustomType.RANKING. Nothing is uploaded.
             HTTPError: from close(), when auto_start is True and the backend refuses the start.
             TimeoutError: from close(), when auto_start is True and start_timeout elapses.
                         This is the builtin, so `except HTTPError` will not catch it.
@@ -452,6 +469,7 @@ class Client:
             resume_upload=resume_upload,
             upload_state_path=upload_state_path,
             start_timeout=start_timeout,
+            use_split_screen=use_split_screen,
         )
 
     @validate_args(

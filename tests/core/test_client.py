@@ -15,6 +15,7 @@ from requests import Response
 
 import podonos
 from podonos.common.enum import EvalType, QuestionFileType
+from podonos.common.exception import HTTPError
 from podonos.common.util import calculate_file_md5_base64
 from podonos.core.api import APIClient
 from podonos.core.client import Client
@@ -684,6 +685,56 @@ class TestClientFromTemplateJson(unittest.TestCase):
 
         self.api_client.post.assert_not_called()
 
+    def test_create_evaluator_sends_use_split_screen(self):
+        mock_post_response = MagicMock(status_code=200)
+        mock_post_response.json.return_value = self.mock_eval_response
+        mock_post_response.raise_for_status.return_value = None
+        self.api_client.post = MagicMock(return_value=mock_post_response)
+
+        self.client.create_evaluator()
+        self.assertIs(self.api_client.post.call_args.kwargs["data"]["use_split_screen"], False)
+
+        self.client.create_evaluator(use_split_screen=True)
+        self.assertIs(self.api_client.post.call_args.kwargs["data"]["use_split_screen"], True)
+
+    def test_create_evaluator_from_template_json_sends_use_split_screen(self):
+        mock_post_response = MagicMock(status_code=200)
+        mock_post_response.json.return_value = self.mock_eval_response
+        mock_post_response.raise_for_status.return_value = None
+        self.api_client.post = MagicMock(return_value=mock_post_response)
+        mock_put_response = MagicMock(status_code=200)
+        mock_put_response.json.return_value = [{"id": str(uuid4())}]
+        mock_put_response.raise_for_status.return_value = None
+        self.api_client.put = MagicMock(return_value=mock_put_response)
+
+        self.client.create_evaluator_from_template_json(
+            json=self.template_data, name="Split screen", use_split_screen=True
+        )
+
+        self.api_client.post.assert_called_once()
+        self.assertEqual(self.api_client.post.call_args.args[0], "evaluations")
+        self.assertIs(self.api_client.post.call_args.kwargs["data"]["use_split_screen"], True)
+
+    def test_create_evaluator_shows_why_the_backend_refused_split_screen(self):
+        # The body the backend sends for use_split_screen=True on a ranking type.
+        refusal = _make_response(
+            json_data={
+                "error_code": "UNPROCESSABLE_ENTITY_INVALID_REQUEST",
+                "error_message": "Invalid request. Please check the request and try again.",
+                "detail": "body: Value error, Ranking evaluations cannot use the split-screen option",
+            },
+            status_code=422,
+        )
+        self.api_client.post = MagicMock(return_value=refusal)
+
+        with self.assertRaises(HTTPError) as context:
+            self.client.create_evaluator(type="RANKING", use_split_screen=True)
+
+        self.assertIn(
+            "Ranking evaluations cannot use the split-screen option", str(context.exception)
+        )
+        self.assertEqual(context.exception.status_code, 422)
+
     def test_resume_evaluator_reuses_existing_evaluation_and_ledger_remote_identity(self):
         evaluation_id = str(uuid4())
         state_dir = tempfile.TemporaryDirectory()
@@ -900,6 +951,31 @@ class TestClientFromTemplateJson(unittest.TestCase):
         self.assertEqual(session_config["eval_num"], 7)
         self.assertTrue(session_config["eval_auto_start"])
         self.assertEqual(session_config["verify_batch_size"], 321)
+
+    def test_resume_evaluator_restores_use_split_screen_from_ledger(self):
+        """A ledger written before use_split_screen has no key. It must still resume, as False."""
+        for stored, expected in ((None, False), (True, True)):
+            with self.subTest(stored=stored):
+                evaluation_id = str(uuid4())
+                state_dir = tempfile.TemporaryDirectory()
+                self.addCleanup(state_dir.cleanup)
+                state_path = os.path.join(state_dir.name, "state.sqlite")
+                overrides = {} if stored is None else {"eval_use_split_screen": stored}
+                UploadLedger(state_path).set_evaluation_contract(
+                    evaluation_id,
+                    _resume_contract(evaluation_id, session_overrides=overrides),
+                )
+                mock_get_response = MagicMock(status_code=200)
+                mock_get_response.json.return_value = [_resume_row(evaluation_id)]
+                mock_get_response.raise_for_status.return_value = None
+                self.api_client.get = MagicMock(return_value=mock_get_response)
+
+                evaluator = self.client.resume_evaluator(
+                    evaluation_id=evaluation_id,
+                    upload_state_path=state_path,
+                )
+
+                self.assertIs(evaluator._eval_config.eval_use_split_screen, expected)  # type: ignore[attr-defined]
 
     def test_resume_warns_when_the_ledger_overrides_an_explicit_auto_start(self):
         """A stale True from a pre-0.46 ledger charges against an explicit opt-out.
@@ -1665,15 +1741,21 @@ class TestClientFlashEval(unittest.TestCase):
 
 
 class TestPublicConstructorSignatures(unittest.TestCase):
-    """start_timeout must stay the last parameter of every public constructor.
+    """New parameters of every public constructor are appended, after start_timeout.
 
-    Inserting it mid-signature rebinds every positional argument after it, and
+    Inserting one mid-signature rebinds every positional argument after it, and
     the failure is silent: Rules.positive_not_none accepts a mis-bound True
     because bool subclasses int and True > 0. The caller then gets a 1-second
     timeout at runtime instead of a TypeError at call time.
     """
 
-    def test_start_timeout_is_last_parameter(self):
+    # The parameters each constructor gained after start_timeout, in the order they were added.
+    _APPENDED_TAIL = {
+        "create_evaluator": ["start_timeout", "use_split_screen"],
+        "create_evaluator_from_template_json": ["start_timeout", "use_split_screen"],
+    }
+
+    def test_appended_parameters_stay_last(self):
         for constructor in (
             Client.create_evaluator,
             Client.resume_evaluator,
@@ -1682,7 +1764,14 @@ class TestPublicConstructorSignatures(unittest.TestCase):
         ):
             with self.subTest(constructor=constructor.__name__):
                 parameters = list(inspect.signature(constructor).parameters)
-                self.assertEqual(parameters[-1], "start_timeout")
+                tail = self._APPENDED_TAIL.get(constructor.__name__, ["start_timeout"])
+                self.assertEqual(parameters[-len(tail) :], tail)
+
+    def test_split_screen_docstrings_state_the_price(self):
+        for name in ("create_evaluator", "create_evaluator_from_template_json"):
+            with self.subTest(constructor=name):
+                doc = self._doc_section(getattr(Client, name).__doc__ or "", "use_split_screen:")
+                self.assertIn("Every screen counts as a query in the price.", " ".join(doc.split()))
 
     def test_public_constructor_docstrings_document_blocking_and_start_timeout(self):
         """The auto_start docstring was wrong for years; it must not ship wrong again.
