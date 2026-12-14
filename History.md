@@ -1,3 +1,8 @@
+## 0.51.0
+
+- Add `use_split_screen` to `create_evaluator()` and `create_evaluator_from_template_json()`. When it is True, evaluators answer each question on its own screen and listen to the audio again each time. Every screen counts as a query in the price. The default is False. `RANKING` and `RANKING_REF` cannot use it
+- When the server refuses to create an evaluation, the `HTTPError` now carries the status code and the reason from the response body, for example why a ranking evaluation cannot use `use_split_screen`. Nothing is uploaded
+
 ## 0.50.0
 
 - Add Russian (`ru-ru`), Cantonese (`yue-hk`), Vietnamese (`vi-vn`), Greek (`el-gr`), and Tagalog (`fil-ph`) to the supported evaluation languages
