@@ -47,6 +47,7 @@ class HumanEvaluation:
         upload_timeout=Rules.make_type_rule((tuple, list)),
         resume_upload=Rules.bool_not_none,
         upload_state_path=Rules.str_not_none_or_none,
+        use_split_screen=Rules.bool_not_none,
     )
     def create(
         self,
@@ -70,6 +71,7 @@ class HumanEvaluation:
         # Appended last on purpose: inserting a parameter mid-signature silently
         # rebinds every positional argument after it.
         start_timeout: float = EvalConfigDefault.START_TIMEOUT,
+        use_split_screen: bool = EvalConfigDefault.USE_SPLIT_SCREEN,
     ) -> Evaluator:
         """Creates a new evaluator with a unique evaluation session ID.
         For the language code, see https://www.podonos.com/docs/reference#param-lan
@@ -94,6 +96,7 @@ class HumanEvaluation:
             resume_upload: Enable SDK-local upload ledger/resume. Default: False
             upload_state_path: Optional SQLite ledger path when resume_upload is enabled.
             start_timeout: Seconds to wait for the evaluation to start. Must be positive. Default: 1800
+            use_split_screen: Show one question per screen for each audio. Default: False
 
         Returns:
             Evaluator instance.
@@ -127,6 +130,7 @@ class HumanEvaluation:
             resume_upload=resume_upload,
             upload_state_path=upload_state_path,
             start_timeout=start_timeout,
+            use_split_screen=use_split_screen,
         )
 
         if EvalType.is_double(type):
@@ -439,6 +443,7 @@ class HumanEvaluation:
         upload_timeout=Rules.make_type_rule((tuple, list)),
         resume_upload=Rules.bool_not_none,
         upload_state_path=Rules.str_not_none_or_none,
+        use_split_screen=Rules.bool_not_none,
     )
     def create_from_template_json(
         self,
@@ -460,6 +465,7 @@ class HumanEvaluation:
         resume_upload: bool = EvalConfigDefault.RESUME_UPLOAD,
         upload_state_path: Optional[str] = EvalConfigDefault.UPLOAD_STATE_PATH,
         start_timeout: float = EvalConfigDefault.START_TIMEOUT,
+        use_split_screen: bool = EvalConfigDefault.USE_SPLIT_SCREEN,
     ) -> Evaluator:
         """Creates a new evaluator using a template JSON.
 
@@ -482,6 +488,7 @@ class HumanEvaluation:
             resume_upload: Enable SDK-local upload ledger/resume. Default: False
             upload_state_path: Optional SQLite ledger path when resume_upload is enabled.
             start_timeout: Seconds to wait for the evaluation to start. Must be positive. Default: 1800
+            use_split_screen: Show one question per screen for each audio. Default: False
 
         Returns:
             Evaluator instance.
@@ -557,6 +564,7 @@ class HumanEvaluation:
             upload_state_path=upload_state_path,
             skip_default_questions=True,
             start_timeout=start_timeout,
+            use_split_screen=use_split_screen,
         )
         log.info(f"Created evaluation config with type: {eval_type.value}")
 

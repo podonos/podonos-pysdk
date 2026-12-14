@@ -166,10 +166,16 @@ class TestEvalConfig(unittest.TestCase):
         self.assertIn("evaluation_type", request_dto)
         self.assertIn("batch_size", request_dto)
         self.assertIn("use_annotation", request_dto)
+        self.assertFalse(request_dto["use_split_screen"])
         self.assertIn("use_loudness_normalization", request_dto)
         self.assertIn("auto_start", request_dto)
         self.assertIn("skip_default_questions", request_dto)
         self.assertFalse(request_dto["skip_default_questions"])
+
+    def test_to_dict_writes_split_screen_only_when_on(self):
+        # A False key would make SDKs from before this option refuse to resume the ledger.
+        self.assertNotIn("eval_use_split_screen", EvalConfig().to_dict())
+        self.assertIs(EvalConfig(use_split_screen=True).to_dict()["eval_use_split_screen"], True)
 
     def test_skip_default_questions_default_false(self):
         config = EvalConfig()

@@ -17,6 +17,7 @@ class EvalConfigDefault:
     NUM_EVAL = 10
     DUE_HOURS = 12
     USE_ANNOTATION = False
+    USE_SPLIT_SCREEN = False
     USE_LOUDNESS_NORMALIZATION = True
     USE_AUTO_ANALYSIS = False
     AUTO_START = False
@@ -46,6 +47,7 @@ class EvalConfig:
     _eval_num: int = EvalConfigDefault.NUM_EVAL
     _eval_expected_due_tzname: Optional[str] = None
     _eval_use_annotation: bool = False
+    _eval_use_split_screen: bool = EvalConfigDefault.USE_SPLIT_SCREEN
     _eval_use_loudness_normalization: bool = (
         EvalConfigDefault.USE_LOUDNESS_NORMALIZATION
     )
@@ -88,6 +90,7 @@ class EvalConfig:
         # Appended last on purpose: inserting a parameter mid-signature silently
         # rebinds every positional argument after it.
         start_timeout: float = EvalConfigDefault.START_TIMEOUT,
+        use_split_screen: bool = EvalConfigDefault.USE_SPLIT_SCREEN,
     ) -> None:
         self._eval_name = self._valudate_eval_name(name)
         self._eval_description = desc
@@ -104,6 +107,7 @@ class EvalConfig:
         self._eval_use_annotation = self._validate_eval_use_annotation(
             use_annotation, type
         )
+        self._eval_use_split_screen = use_split_screen
         self._eval_use_loudness_normalization = use_loudness_normalization
         self._eval_auto_start = auto_start
         self._eval_start_timeout = self._validate_start_timeout(start_timeout)
@@ -133,6 +137,7 @@ class EvalConfig:
         )
         log.debug(f"Evaluation ID: {self._eval_id}")
         log.debug(f"Evaluation use annotation: {self._eval_use_annotation}")
+        log.debug(f"Evaluation use split screen: {self._eval_use_split_screen}")
         log.debug(
             f"Evaluation use loudness normalization: {self._eval_use_loudness_normalization}"
         )
@@ -182,6 +187,10 @@ class EvalConfig:
     @property
     def eval_use_annotation(self) -> bool:
         return self._eval_use_annotation
+
+    @property
+    def eval_use_split_screen(self) -> bool:
+        return self._eval_use_split_screen
 
     @property
     def eval_auto_start(self) -> bool:
@@ -433,6 +442,9 @@ class EvalConfig:
         self._eval_use_annotation = bool(
             session_config.get("eval_use_annotation", self._eval_use_annotation)
         )
+        self._eval_use_split_screen = bool(
+            session_config.get("eval_use_split_screen", self._eval_use_split_screen)
+        )
         self._eval_auto_start = bool(
             session_config.get("eval_auto_start", self._eval_auto_start)
         )
@@ -482,7 +494,7 @@ class EvalConfig:
         return resume_evaluation_id
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        config = {
             "eval_id": self._eval_id,
             "eval_name": self._eval_name,
             "eval_description": self._eval_description,
@@ -498,6 +510,11 @@ class EvalConfig:
             "max_upload_workers": self._max_upload_workers,
             "verify_batch_size": self._verify_batch_size,
         }
+        # Written only when on. The resume ledger compares this dict whole, so a False key would
+        # make SDKs from before this option refuse to resume, and the reverse as well.
+        if self._eval_use_split_screen:
+            config["eval_use_split_screen"] = True
+        return config
 
     def to_create_request_dto(self) -> Dict[str, Any]:
         return {
@@ -510,6 +527,7 @@ class EvalConfig:
             "evaluation_type": self._eval_type.get_type(),
             "batch_size": self._eval_batch_size,
             "use_annotation": self._eval_use_annotation,
+            "use_split_screen": self._eval_use_split_screen,
             "use_loudness_normalization": self._eval_use_loudness_normalization,
             "auto_start": self._eval_auto_start,
             "skip_default_questions": self._skip_default_questions,

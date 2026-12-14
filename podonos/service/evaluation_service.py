@@ -138,7 +138,31 @@ class EvaluationService:
             log.info(f"Evaluation is generated: {evaluation.id}")
             return evaluation
         except Exception as e:
-            raise HTTPError(f"Failed to create the evaluation: {e}")
+            # The reason is in the body, such as why a ranking evaluation cannot use the
+            # split-screen option. The status line alone does not say what to fix.
+            error_response = getattr(e, "response", None)
+            if error_response is None:
+                raise HTTPError(f"Failed to create the evaluation: {e}")
+            raise HTTPError(
+                f"Failed to create the evaluation (HTTP {error_response.status_code}): "
+                f"{self._error_body_reason(error_response) or e}",
+                status_code=error_response.status_code,
+                response=error_response,
+            )
+
+    @staticmethod
+    def _error_body_reason(response: Response, limit: int = 1000) -> str:
+        """Join error_code, error_message and detail off an error body, redacted and clipped.
+
+        ponytail: the cap stops an HTML error page from flooding the message; raise it if a
+        real reason gets cut.
+        """
+        try:
+            body = response.json()
+            parts = [body.get(key) for key in ("error_code", "error_message", "detail")]
+        except Exception:
+            parts = [response.text]
+        return redact_secrets(" ".join(str(part) for part in parts if part))[:limit]
 
     @validate_args(config=Rules.instance_of(EvalConfig))
     def create_from_template(self, config: EvalConfig) -> EvaluationEntity:
