@@ -74,6 +74,12 @@ _SETUP_NEXT_STEP = (
     "Nothing was charged, and the evaluation stays a draft. Create a new evaluation with the change "
     "above, or contact the Podonos team if the setup is intended."
 )
+
+# The upload Content-Types the server signs into a presigned URL: the audio types get_content_type_by_filename
+# returns for the supported extensions, and JSON for session.json. Signing the type means storage refuses an upload
+# sent with any other Content-Type.
+BINDABLE_UPLOAD_CONTENT_TYPES = frozenset({"audio/wav", "audio/mpeg", "audio/flac", "application/json"})
+
 _PODONOS_DOWNLOAD_HOST_SUFFIXES = (".podonos.com", ".podonosapi.com")
 _PODONOS_DOWNLOAD_EXACT_HOSTS = {"podonos.com", "podonosapi.com"}
 
@@ -595,13 +601,22 @@ class EvaluationService:
         remote_object_name: str,
         timeout: Tuple[float, float] = EvalConfigDefault.API_TIMEOUT,
         context: Optional[Dict[str, Any]] = None,
+        content_type: Optional[str] = None,
     ) -> str:
-        """Get presigned URL for file upload"""
+        """Get presigned URL for file upload.
+
+        When ``content_type`` is given, the server signs it into the URL, and the upload must then be
+        sent with exactly that Content-Type. Types the server cannot bind are left out, so the URL
+        stays unbound for them, as before.
+        """
         try:
             endpoint = f"evaluations/{evaluation_id}/uploading-presigned-url"
+            data: Dict[str, Any] = {"uploaded_file_name": remote_object_name}
+            if content_type in BINDABLE_UPLOAD_CONTENT_TYPES:
+                data["content_type"] = content_type
             response = self.api_client.put(
                 endpoint,
-                data={"uploaded_file_name": remote_object_name},
+                data=data,
                 timeout=timeout,
                 context={
                     "endpoint": endpoint,
@@ -666,6 +681,7 @@ class EvaluationService:
                 "session.json",
                 timeout=config.api_timeout,
                 context=session_summary,
+                content_type="application/json",
             )
             self.put_session_json(
                 presigned_url,

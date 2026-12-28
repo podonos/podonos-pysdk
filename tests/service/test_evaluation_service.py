@@ -772,6 +772,10 @@ class TestEvaluationService(unittest.TestCase):
         # Then
         _, presigned_kwargs = self.mock_api_client.put.call_args
         self.assertEqual(presigned_kwargs["timeout"], config.api_timeout)
+        self.assertEqual(
+            presigned_kwargs["data"],
+            {"uploaded_file_name": "session.json", "content_type": "application/json"},
+        )
         _, upload_kwargs = self.mock_api_client.external_put.call_args
         self.assertEqual(upload_kwargs["timeout"], config.upload_timeout)
         self.assertEqual(upload_kwargs["context"]["evaluation_id"], evaluation_id)
@@ -981,6 +985,28 @@ class TestEvaluationService(unittest.TestCase):
             },
         )
         self.assertEqual(result, expected_url)
+
+    def test_should_send_a_bindable_content_type(self):
+        # The server signs it into the URL, so a stored upload can only be the type the SDK named.
+        evaluation_id = str(uuid4())
+        self.mock_api_client.put.return_value = Mock(status_code=200, text='"https://presigned-url.com/upload"')
+
+        for content_type in ("audio/wav", "audio/mpeg", "audio/flac", "application/json"):
+            self.mock_api_client.put.reset_mock()
+            self.service.get_presigned_url(evaluation_id, "remote", content_type=content_type)
+            self.assertEqual(
+                self.mock_api_client.put.call_args.kwargs["data"],
+                {"uploaded_file_name": "remote", "content_type": content_type},
+            )
+
+    def test_should_leave_out_a_content_type_the_server_cannot_bind(self):
+        # application/octet-stream is refused by the server, so the URL stays unbound for it, as before.
+        evaluation_id = str(uuid4())
+        self.mock_api_client.put.return_value = Mock(status_code=200, text='"https://presigned-url.com/upload"')
+
+        self.service.get_presigned_url(evaluation_id, "remote", content_type="application/octet-stream")
+
+        self.assertEqual(self.mock_api_client.put.call_args.kwargs["data"], {"uploaded_file_name": "remote"})
 
     def test_should_handle_get_presigned_url_failure(self):
         # Given
