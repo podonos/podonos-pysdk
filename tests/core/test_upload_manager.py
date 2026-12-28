@@ -49,6 +49,27 @@ class TestUploadManager(unittest.TestCase):
 
         self.assertTrue(upload_manager.wait_and_close())
 
+    def test_presigned_url_names_the_type_the_upload_is_sent_with(self):
+        mock_response = MagicMock()
+        mock_response.raise_for_status.side_effect = None
+
+        eval_service = EvaluationService(api_client=MagicMock())
+        upload_manager = UploadManager(evaluation_service=eval_service, max_workers=1)
+        upload_manager._evaluation_service.get_presigned_url = MagicMock(
+            return_value="https://example.com/presigned-url"
+        )  # type: ignore
+        upload_manager._evaluation_service.upload_evaluation_file = MagicMock(
+            return_value=mock_response
+        )  # type: ignore
+
+        audio = create_test_audio(TESTDATA_SPEECH_CH1_MP3, "REMOTE_1")
+        upload_manager.add_file_to_queue("EVALID", audio)
+        self.assertTrue(upload_manager.wait_and_close())
+
+        # upload_evaluation_file sends get_content_type_by_filename(path) as the header; the URL must bind the same.
+        kwargs = upload_manager._evaluation_service.get_presigned_url.call_args.kwargs
+        self.assertEqual(kwargs["content_type"], "audio/mpeg")
+
     def test_wait_and_close_without_files(self):
         eval_service = EvaluationService(api_client=MagicMock())
         upload_manager = UploadManager(evaluation_service=eval_service, max_workers=1)

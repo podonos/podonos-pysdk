@@ -1,3 +1,7 @@
+## 0.51.1
+
+- Uploads now tell the server which Content-Type each file is sent with, so the upload link only accepts that type. Nothing changes for callers
+
 ## 0.51.0
 
 - Add `use_split_screen` to `create_evaluator()` and `create_evaluator_from_template_json()`. When it is True, evaluators answer each question on its own screen and listen to the audio again each time. Every screen counts as a query in the price. The default is False. `RANKING` and `RANKING_REF` cannot use it

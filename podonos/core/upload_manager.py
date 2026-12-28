@@ -18,7 +18,7 @@ except Exception:  # pragma: no cover
 from podonos.core.base import log
 from podonos.common.redaction import redact_secrets
 from podonos.service.evaluation_service import EvaluationService
-from podonos.common.util import calculate_file_md5_base64
+from podonos.common.util import calculate_file_md5_base64, get_content_type_by_filename
 from podonos.common.validator import Rules, validate_args
 from podonos.errors.error import UploadBatchError, UploadFailure
 from podonos.core.upload_ledger import (
@@ -167,6 +167,8 @@ class UploadManager:
                     audio.remote_object_name,
                     timeout=self._api_timeout,
                     context={"file_count": 1},
+                    # The same value upload_evaluation_file sends as the Content-Type header.
+                    content_type=get_content_type_by_filename(audio.path),
                 )
                 log.debug(f"Worker {index} presigned url obtained")
 
